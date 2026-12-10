@@ -3,18 +3,38 @@ name: Build SchoolAttendance APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Extract Project
-        run: unzip -q SchoolAttendance.zip -d SchoolAttendance
+      - name: Extract Android Project
+        run: |
+          unzip -q SchoolAttendance.zip -d extracted
+
+      - name: Find Android Project Folder
+        id: project
+        run: |
+          PROJECT_FILE=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: settings.gradle not found!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Android project found at: $PROJECT_DIR"
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -27,12 +47,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build APK
-        working-directory: SchoolAttendance
+      - name: Build Debug APK
         run: gradle assembleDebug
+        working-directory: ${{ steps.project.outputs.project_dir }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SchoolAttendance-apk
-          path: SchoolAttendance/app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/*/app/build/outputs/apk/debug/.apk
+          if-no-files-found: error
